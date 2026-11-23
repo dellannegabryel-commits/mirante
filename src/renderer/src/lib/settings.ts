@@ -50,11 +50,14 @@ export interface Settings {
    */
   pushToTalk: boolean
   /**
-   * Código da tecla no Windows, não o caractere.
+   * Código da tecla no sistema (Windows/Linux), não o caractere.
    *
    * O gancho nativo reporta o virtual-key code do sistema, que é o que
    * sobrevive a layout de teclado: a mesma tecla física tem o mesmo número
    * em ABNT e em US, e é a tecla física que a pessoa decorou.
+   *
+   * No Linux o gancho nativo não existe; push-to-talk cai para alternar
+   * (toggle) via atalho global, sem segurar.
    */
   pushToTalkKey: number
   /**

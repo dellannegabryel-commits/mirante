@@ -51,6 +51,9 @@ pub mod win;
 #[cfg(windows)]
 use win as backend;
 
+#[cfg(target_os = "linux")]
+pub mod linux;
+
 /// Which side of the process tree to keep.
 // `napi(string_enum)` emits Clone and Copy itself; deriving them again is a
 // conflicting implementation.

@@ -25,6 +25,9 @@ export interface MiranteApi {
   lobby: {
     read: (url: string) => Promise<unknown | null>
   }
+  log: {
+    path: () => Promise<string>
+  }
   capture: {
     /** Everything shareable right now, with live thumbnails. */
     listSources: () => Promise<CaptureSource[]>
@@ -147,6 +150,9 @@ const api: MiranteApi = {
   },
   lobby: {
     read: (url) => ipcRenderer.invoke('lobby:read', url) as Promise<unknown | null>
+  },
+  log: {
+    path: () => ipcRenderer.invoke('log:path') as Promise<string>
   },
   capture: {
     listSources: () => ipcRenderer.invoke('capture:list-sources') as Promise<CaptureSource[]>,
