@@ -2,8 +2,8 @@ name: release
 
 # Push a tag, get an installer your friends can download — and that every
 # already-installed copy will pick up automatically. Pushes to develop also
-# cut a release: they bump the patch version in a fresh commit and tag it, so
-# the same publishing path runs whether the version came from a human or CI.
+# cut a release with the version already in package.json; for a new version,
+# bump it before pushing (or use npm version patch locally).
 #
 #   npm version patch        # bumps package.json and creates the tag
 #   git push --follow-tags
@@ -25,9 +25,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          # develop releases need the tag history to avoid reusing a version.
-          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -40,18 +37,17 @@ jobs:
           echo "::error::MIRANTE_SIGNAL_URL is not set. A release built without it points at ws://localhost:8787, which exists on nobody else's machine — the installer would be dead on arrival. Set it under Settings -> Secrets and variables -> Actions -> Variables."
           exit 1
 
-      # A push to develop is a release request: claim the next patch version,
-      # commit it and tag it so both jobs below (and installed copies polling
-      # latest.yml) work off the same version. Tag builds skip this entirely.
-      - name: Bump version and tag on develop
+      # A develop build must have the tag electron-builder will publish to:
+      # it derives the release from package.json (0.1.48 -> v0.1.48).
+      - name: Create release tag from package version
         if: ${{ github.ref == 'refs/heads/develop' }}
         shell: pwsh
         run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $tag = "v$version"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          npm version patch -m "chore: release %s [skip ci]"
-          $tag = "v$(node -p "require('./package.json').version")"
-          git push origin HEAD:develop
+          git tag $tag
           git push origin $tag
 
       # Electron and electron-builder each download a large toolchain on first
