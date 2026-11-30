@@ -251,7 +251,15 @@ export function registerCapture(): void {
       // into a track in the renderer — see process-audio.ts.
       callback({
         video: source,
-        audio: plan.kind === 'system' && process.platform === 'win32' ? 'loopback' : undefined
+        // System-wide loopback works on Windows (WASAPI loopback) and on
+        // Linux (PulseAudio/PipeWire monitor source). It is the audio path on
+        // platforms without the per-process addon, so do not gate it on win32
+        // only — otherwise Linux shares go out silent.
+        audio:
+          plan.kind === 'system' &&
+          (process.platform === 'win32' || process.platform === 'linux')
+            ? 'loopback'
+            : undefined
       })
     },
     { useSystemPicker: false }

@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { app, type BrowserWindow } from 'electron'
+import { app, ipcMain, type BrowserWindow } from 'electron'
 
 /**
  * File logger.
@@ -18,6 +18,11 @@ let logPath: string | null = null
 export function logFile(): string {
   if (!logPath) logPath = join(app.getPath('userData'), 'logs', 'mirante.log')
   return logPath
+}
+
+/** Expose the log path to the renderer, platform-agnostically. */
+export function registerLogIpc(): void {
+  ipcMain.handle('log:path', () => logFile())
 }
 
 function write(line: string): void {

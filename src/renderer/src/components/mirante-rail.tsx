@@ -264,7 +264,7 @@ function Linha({
   /** 'você' é identidade; 'ao vivo' é estado de transmissão. Cores diferentes. */
   marcaTipo?: 'eu' | 'live'
   atividade?: string
-  /** Ícone do programa, 16px, vindo do próprio Windows. */
+  /** Ícone do programa, 16px, vindo do próprio sistema (Windows/Linux). */
   atividadeIcone?: string
   /** Terceira linha: sinal e latência, só quando o caminho piora. */
   meta?: ReactNode

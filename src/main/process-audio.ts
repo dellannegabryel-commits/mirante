@@ -116,7 +116,14 @@ function loadNative(): NativeModule | null {
   if (native || loadError) return native
 
   if (process.platform !== 'win32') {
-    loadError = 'Captura por aplicativo so existe no Windows.'
+    // Linux has no per-process WASAPI loopback backend yet. The app degrades
+    // to system-wide loopback (or silence), which is the honest behaviour.
+    // ponytail: implement a PipeWire/PulseAudio per-process backend here when
+    // Linux feature parity is wanted; until then capture stays system-wide.
+    loadError =
+      process.platform === 'linux'
+        ? 'Captura por aplicativo so existe no Windows; no Linux o audio e do sistema todo.'
+        : 'Captura por aplicativo so existe no Windows.'
     return null
   }
 

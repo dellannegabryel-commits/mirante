@@ -9,7 +9,7 @@ import {
   type OverlayShortcuts
 } from './overlay'
 import { cancelPendingCapture, registerCapture } from './capture'
-import { log, startLogging } from './log'
+import { log, registerLogIpc, startLogging } from './log'
 import {
   appDescription,
   foregroundApp,
@@ -285,6 +285,7 @@ void app.whenReady().then(() => {
     })
     .catch((error: unknown) => log('gpu', 'could not read:', String(error)))
   registerWindowControls()
+  registerLogIpc()
   registerCapture()
   registerProcessAudio(mainWindow)
   registerLobby()

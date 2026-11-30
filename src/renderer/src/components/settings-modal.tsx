@@ -81,6 +81,10 @@ export function SettingsModal({
 }: SettingsModalProps): JSX.Element {
   const settings = useSettings()
   const [tab, setTab] = useState<TabId>('devices')
+  const [logPath, setLogPath] = useState<string | null>(null)
+  useEffect(() => {
+    void window.mirante.log.path().then(setLogPath).catch(() => setLogPath(null))
+  }, [])
   /**
    * Monitoring is not a saved preference. Leaving the modal with your own
    * voice still in your ears, and no visible control to stop it, would be
@@ -475,7 +479,7 @@ export function SettingsModal({
             </Row>
             <Row label="Registro" hint="Mande este arquivo quando algo der errado.">
               <span className="tm-setting__readout num selectable">
-                %APPDATA%\tvmirante\logs\mirante.log
+                {logPath ?? 'carregando…'}
               </span>
             </Row>
           </Group>

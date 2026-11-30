@@ -44,3 +44,19 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   deleteAppDataOnUninstall: false
+
+linux:
+  icon: build/icon.png
+  syncDesktopName: true
+  category: Network
+  maintainer: Mirante <marcovito.dev@gmail.com>
+  target:
+    - target: deb
+      arch: [x64]
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  desktop:
+    entry:
+      Name: Mirante
+      Comment: Assistir junto, ao vivo, com os amigos
+      Categories: Network;AudioVideo;Video;
+      StartupNotify: "true"

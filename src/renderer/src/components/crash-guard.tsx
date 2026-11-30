@@ -54,7 +54,7 @@ export class CrashGuard extends Component<{ children: ReactNode }, CrashGuardSta
           </button>
           <pre className="tm-crash__detail">{error.message}</pre>
           <p className="tm-crash__hint">
-            O detalhe completo ficou no log, em %APPDATA%\Mirante\logs.
+            O detalhe completo ficou no log do aplicativo.
           </p>
         </div>
       </div>
