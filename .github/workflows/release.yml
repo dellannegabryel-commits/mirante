@@ -1,7 +1,9 @@
 name: release
 
 # Push a tag, get an installer your friends can download — and that every
-# already-installed copy will pick up automatically.
+# already-installed copy will pick up automatically. Pushes to develop also
+# cut a release: they bump the patch version in a fresh commit and tag it, so
+# the same publishing path runs whether the version came from a human or CI.
 #
 #   npm version patch        # bumps package.json and creates the tag
 #   git push --follow-tags
@@ -9,6 +11,8 @@ on:
   push:
     tags:
       - 'v*'
+    branches:
+      - develop
   # Handy for testing the pipeline without cutting a release.
   workflow_dispatch:
 
@@ -21,6 +25,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # develop releases need the tag history to avoid reusing a version.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -32,6 +39,20 @@ jobs:
         run: |
           echo "::error::MIRANTE_SIGNAL_URL is not set. A release built without it points at ws://localhost:8787, which exists on nobody else's machine — the installer would be dead on arrival. Set it under Settings -> Secrets and variables -> Actions -> Variables."
           exit 1
+
+      # A push to develop is a release request: claim the next patch version,
+      # commit it and tag it so both jobs below (and installed copies polling
+      # latest.yml) work off the same version. Tag builds skip this entirely.
+      - name: Bump version and tag on develop
+        if: ${{ github.ref == 'refs/heads/develop' }}
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          npm version patch -m "chore: release %s [skip ci]"
+          $tag = "v$(node -p "require('./package.json').version")"
+          git push origin HEAD:develop
+          git push origin $tag
 
       # Electron and electron-builder each download a large toolchain on first
       # use, and on a fresh Windows runner that is most of `npm ci`. They are
@@ -173,6 +194,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The Windows job bumps and tags develop; build that exact commit.
+          ref: ${{ github.ref == 'refs/heads/develop' && 'develop' || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
