@@ -40,8 +40,8 @@ import {
   setNoiseSuppression
 } from './rtc/mic-chain'
 import { createPcmTrack, type PcmTrackHandle } from './rtc/pcm-track'
-import { captureConstraints, type ScreenProfileName } from './rtc/sdp'
 import { session, useSession } from './rtc/use-session'
+import type { ScreenProfileName } from './rtc/sdp'
 
 /** Replaced at build time from MIRANTE_SIGNAL_URL — see electron.vite.config.ts. */
 
@@ -164,7 +164,6 @@ export function App(): JSX.Element {
    * Doing it the other way round holds Chromium's request open across the
    * whole interaction and leaves no clean way to cancel; see capture.ts.
    */
-  /** Open the picker, whether starting a broadcast or changing its source. */
   const openSourcePicker = useCallback(async () => {
     setShareError(null)
     const sources = await window.mirante.capture.listSources()
@@ -219,11 +218,20 @@ export function App(): JSX.Element {
   }, [openPicker, snapshot.local.screen, stopScreen])
 
   const confirmSource = useCallback(async (sourceId: string, withSound: boolean) => {
+    // Keep the chosen source's name before clearing the picker, so the main
+    // process can re-resolve it on platforms where desktopCapturer ids are
+    // unstable between calls (Linux).
+    const selectedSource = pickerSources?.find((s) => s.id === sourceId)
+    const chosenName = selectedSource?.name
     setPickerSources(null)
 
     // Arming resolves what audio to capture from what was picked: a window
     // sends that window's sound, a screen sends everything except voices.
-    const armed = await window.mirante.capture.arm({ sourceId, withSound })
+    const armed = await window.mirante.capture.arm({
+      sourceId,
+      sourceName: chosenName,
+      withSound
+    })
     if (!armed) {
       setShareError('Essa janela foi fechada enquanto você escolhia.')
       return
@@ -257,11 +265,7 @@ export function App(): JSX.Element {
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
-        // Capture at the frame rate the chosen profile promises — asking for
-        // 30 while the profile advertises 60 halves a game before encoding.
-        video: captureConstraints(getSettings().defaultProfile),
-        // We supply audio ourselves as PCM; asking Chromium for it too and
-        // receiving none makes some builds reject the whole request.
+        video: { width: { max: 1920 }, height: { max: 1080 } },
         audio: false
       })
     } catch (error) {
@@ -1106,7 +1110,6 @@ export function App(): JSX.Element {
       profile={snapshot.local.profile}
       layout={settings.railPosition === 'right' ? 'column' : 'bar'}
       onToggleScreen={() => void toggleScreen()}
-      onChangeSource={() => void openPicker()}
       onToggleCamera={() => void toggleCamera()}
       onPickCamera={() => setCameraPicker('adjust')}
       onToggleMic={() => void toggleMic()}

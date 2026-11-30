@@ -32,8 +32,6 @@ interface ControlDockProps {
   micOn: boolean
   profile: ScreenProfileName
   onToggleScreen: () => void
-  /** Swap the shared window or screen without stopping the broadcast. */
-  onChangeSource: () => void
   onToggleCamera: () => void
   /** Choose WHICH camera, which is a different question from on or off. */
   onPickCamera: () => void
@@ -62,7 +60,6 @@ export function ControlDock({
   micOn,
   profile,
   onToggleScreen,
-  onChangeSource,
   onToggleCamera,
   onPickCamera,
   onToggleMic,
@@ -99,28 +96,18 @@ export function ControlDock({
       </button>
 
       {sharing && (
-        // Two tools for the broadcast in progress, side by side and quieter
-        // than the action above them. Swapping the source is instant — the
-        // slot keeps its transceiver and only the track changes — so there
-        // is no reason to stop and start again to show a different window.
-        <div className="tm-dock__tools">
-          <button type="button" className="tm-dock__tool" onClick={onChangeSource}>
-            <IconScreen size={14} />
-            Fonte
+        <div className="tm-dock__mixer">
+          <button
+            type="button"
+            className={`tm-dock__tool${mixerOpen ? ' is-on' : ''}`}
+            onClick={() => setMixerOpen((open) => !open)}
+            aria-expanded={mixerOpen}
+            title="Equilibrar o som de cada aplicativo na transmissão"
+          >
+            <IconSliders size={14} />
+            Som
           </button>
-          <div className="tm-dock__mixer">
-            <button
-              type="button"
-              className={`tm-dock__tool${mixerOpen ? ' is-on' : ''}`}
-              onClick={() => setMixerOpen((open) => !open)}
-              aria-expanded={mixerOpen}
-              title="Equilibrar o som de cada aplicativo na transmissão"
-            >
-              <IconSliders size={14} />
-              Som
-            </button>
-            {mixerOpen && <AppMixer onClose={() => setMixerOpen(false)} />}
-          </div>
+          {mixerOpen && <AppMixer onClose={() => setMixerOpen(false)} />}
         </div>
       )}
 

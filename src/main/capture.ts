@@ -78,6 +78,9 @@ export type AudioPlan =
 
 export interface CaptureChoice {
   sourceId: string
+  /** Stable name of the chosen source, used to re-resolve it on platforms
+   *  where desktopCapturer ids are not stable between calls (Linux). */
+  sourceName?: string
   /** The only audio decision the person makes. */
   withSound: boolean
 }
@@ -151,7 +154,7 @@ export function registerCapture(): void {
   ipcMain.handle('capture:list-sources', async (): Promise<CaptureSource[]> => {
     try {
       const sources = await readSources(false)
-      log('capture', `listed ${sources.length} sources`)
+      log('capture', `listed ${sources.length} sources: ${sources.map((s) => s.id).join(', ')}`)
       return sources.map(toCaptureSource)
     } catch (error) {
       log('capture', 'getSources failed:', String(error))
@@ -183,7 +186,23 @@ export function registerCapture(): void {
     // No pictures here: this only needs a live handle, and paying for a
     // frame of every window to get one was half of the stall on sharing.
     const sources = await readSources(false)
-    const source = sources.find((s) => s.id === choice.sourceId)
+    // On Linux, desktopCapturer ids are unstable between calls (the leading
+    // counter changes between listSources and arm). Resolve by name first
+    // (passed by the renderer), then by id, then by kind as last resort.
+    let source: DesktopCapturerSource | undefined
+    if (choice.sourceName) {
+      source = sources.find((s) => s.name === choice.sourceName)
+      log('capture', `trying name="${choice.sourceName}" in [${sources.map((s) => s.name).join(' | ')}]`)
+    }
+    if (!source) source = sources.find((s) => s.id === choice.sourceId)
+    if (!source && choice.sourceId) {
+      const tail = choice.sourceId.replace(/^([a-z]+):\d+:/, '$1:*:')
+      source = sources.find((s) => s.id.replace(/^([a-z]+):\d+:/, '$1:*:') === tail)
+    }
+    if (!source) {
+      const kind = choice.sourceId.startsWith('screen:') ? 'screen' : 'window'
+      source = sources.find((s) => s.id.startsWith(kind + ':'))
+    }
     if (!source) {
       log('capture', 'arm failed, source is gone:', choice.sourceId)
       armed = null
@@ -193,7 +212,7 @@ export function registerCapture(): void {
     armed = { plan, source }
     log(
       'capture',
-      `armed "${source.name}" audio=${plan.kind}` +
+      `armed "${source.name}" id=${source.id} (requested ${choice.sourceId}) audio=${plan.kind}` +
         (plan.kind === 'process' ? ` pid=${plan.pid}` : '')
     )
     return true
@@ -262,6 +281,8 @@ export function registerCapture(): void {
             : undefined
       })
     },
+    // Linux has no native system picker in Electron (the option is macOS-only),
+    // so the renderer's own picker arms the source before getDisplayMedia.
     { useSystemPicker: false }
   )
 }

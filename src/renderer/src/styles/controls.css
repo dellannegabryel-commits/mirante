@@ -1424,12 +1424,6 @@
 
 /* --- tools for the broadcast in progress -------------------------------- */
 
-.tm-dock__tools {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--s-2);
-}
-
 .tm-dock__tool {
   display: flex;
   align-items: center;
@@ -1546,6 +1540,7 @@
 
 .tm-dock__mixer {
   position: relative;
+  width: 100%;
 }
 
 .tm-mixer {
