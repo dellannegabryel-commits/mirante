@@ -18,6 +18,7 @@ import {
   stopKeyWatch,
   stopProcessAudio
 } from './process-audio'
+import { registerTransferIpc } from './transfer'
 import { registerUpdaterIpc, startUpdater, stopUpdater } from './updater'
 
 /**
@@ -291,6 +292,7 @@ void app.whenReady().then(() => {
   registerLobby()
   registerActivity()
   registerPushToTalk(mainWindow)
+  registerTransferIpc()
   registerHotkeys()
   registerOverlay(mainWindow)
   ipcMain.handle('overlay:bind-shortcuts', (event, shortcuts: OverlayShortcuts) =>

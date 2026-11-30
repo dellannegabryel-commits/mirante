@@ -14,6 +14,7 @@
 /* --- dock -------------------------------------------------------------- */
 
 .tm-dock {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--s-4);
@@ -86,7 +87,7 @@
 }
 .tm-seg.is-on {
   background: var(--accent);
-  color: hsl(220 30% 6%);
+  color: var(--accent-ink);
 }
 
 /* --- volume ------------------------------------------------------------ */
@@ -414,7 +415,7 @@
 }
 .tm-flag.is-good {
   color: var(--signal-good);
-  border-color: hsl(158 54% 58% / 0.34);
+  border-color: hsl(from var(--signal-good) h s l / 0.34);
 }
 .tm-flag.is-warn {
   color: var(--accent);
@@ -803,6 +804,59 @@
   border-top: 1px solid var(--rule-faint);
 }
 
+.tm-themes__hint {
+  margin: 0 0 var(--s-2);
+  font-size: var(--text-micro);
+  color: var(--text-secondary);
+}
+.tm-themes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--s-2);
+}
+.tm-theme {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2);
+  text-align: left;
+  background: var(--surface-input);
+  border: 1px solid var(--rule);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.tm-theme:hover {
+  border-color: var(--rule-strong);
+  color: var(--text-primary);
+}
+.tm-theme.is-on {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+.tm-theme.is-on .tm-theme__name {
+  color: var(--accent);
+}
+.tm-theme__chips {
+  display: flex;
+  gap: 3px;
+}
+.tm-theme__chips i {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--rule);
+}
+.tm-theme__name {
+  font-family: var(--font-mono);
+  font-size: var(--text-caption);
+  letter-spacing: var(--tracking-mono);
+  text-transform: uppercase;
+}
+.tm-theme__mode {
+  font-size: var(--text-nano);
+  color: var(--text-muted);
+}
+
 .tm-setrow {
   display: flex;
   align-items: center;
@@ -880,7 +934,7 @@
   border-radius: inherit;
   /* Green through amber to red across the travel, so "too hot" is a colour
      you notice without reading a number. */
-  background: linear-gradient(90deg, hsl(152 60% 48%), hsl(44 92% 58%) 78%, hsl(4 84% 60%));
+  background: linear-gradient(90deg, var(--signal-good), var(--signal-fair) 78%, var(--tally));
 }
 
 /* Native select, styled to match. Composing a headless listbox would buy
@@ -1955,4 +2009,202 @@
 .tm-tecla.is-listening {
   border-color: var(--accent);
   color: var(--accent-bright);
+}
+
+.tm-xfer {
+  position: absolute;
+  bottom: calc(100% + var(--s-2));
+  right: 0;
+  z-index: 40;
+  width: min(340px, 100%);
+  max-height: 380px;
+  overflow-y: auto;
+  padding: var(--s-3) var(--s-4) var(--s-4);
+  background: var(--surface-1);
+  border: 1px solid var(--rule);
+  box-shadow: var(--shadow-pop);
+  animation: tm-xfer-in 150ms var(--ease-out);
+}
+
+@keyframes tm-xfer-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-xfer {
+    animation: none;
+  }
+}
+
+.tm-xfer__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  padding-bottom: var(--s-2);
+  margin-bottom: var(--s-2);
+  border-bottom: 1px solid var(--rule-faint);
+}
+
+.tm-xfer__hint {
+  color: var(--text-muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.tm-xfer__close {
+  margin-left: auto;
+  padding: 2px;
+  background: transparent;
+  border: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tm-xfer__close:hover {
+  color: var(--text-primary);
+}
+
+.tm-xfer__empty {
+  margin: var(--s-3) 0 var(--s-2);
+  font-size: var(--text-caption);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.tm-xfer__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+}
+
+.tm-xfer__section > .label {
+  color: var(--text-muted);
+}
+
+.tm-xfer__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--s-2) 0;
+}
+
+.tm-xfer__row + .tm-xfer__row {
+  border-top: 1px solid var(--rule-faint);
+}
+
+.tm-xfer__title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.tm-xfer__from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.tm-xfer__state,
+.tm-xfer__time {
+  flex: 0 0 auto;
+  font-size: var(--text-nano);
+  color: var(--text-muted);
+}
+
+.tm-xfer__time {
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+
+.tm-xfer__files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tm-xfer__files li,
+.tm-xfer__recipient {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  font-size: var(--text-caption);
+}
+
+.tm-xfer__file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.tm-xfer__file-size {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-nano);
+  color: var(--text-muted);
+}
+
+.tm-xfer__bar {
+  height: 2px;
+  background: var(--rule);
+}
+
+.tm-xfer__fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 200ms linear;
+}
+
+.tm-xfer__meta {
+  font-size: var(--text-nano);
+  color: var(--text-muted);
+}
+
+.tm-xfer__saved {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.tm-xfer__error {
+  font-size: var(--text-nano);
+  color: var(--danger);
+}
+
+.tm-xfer__actions {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: 2px;
+}
+
+.tm-xfer__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-top: var(--s-3);
+  margin-top: var(--s-2);
+  border-top: 1px solid var(--rule-faint);
+}
+
+.tm-xfer__foot .tm-btn {
+  flex: 1;
+}
+
+.tm-xfer__input {
+  display: none;
 }
