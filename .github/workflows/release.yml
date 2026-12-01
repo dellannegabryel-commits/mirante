@@ -320,9 +320,10 @@ jobs:
           set -e
           file dist/*.dmg dist/*.zip
 
-          # arm64 lands in dist/mac-arm64, x64 in dist/mac-x64 — matched by
-          # find rather than by name so a change in electron-builder's output
-          # layout fails here loudly instead of skipping the checks.
+          # arm64 lands in dist/mac-arm64, x64 in plain dist/mac (confirmed by
+          # the first real run). Matched by find rather than by name so a change
+          # in electron-builder's output layout fails here loudly instead of
+          # skipping the checks for both slices.
           for app in $(find dist -maxdepth 2 -name 'Mirante.app'); do
             echo "== $app"
             lipo -archs "$app/Contents/MacOS/Mirante"
