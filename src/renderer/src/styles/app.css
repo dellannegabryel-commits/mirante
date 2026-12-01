@@ -48,6 +48,16 @@
   -webkit-app-region: drag;
 }
 
+/*
+ * On the Mac the three traffic lights float over the left of this bar
+ * (`macChrome` in main/index.ts puts them at x=12). They end near x=70, so both
+ * the brand and the draggable region start after them — a drag region under a
+ * button eats the click that should reach it.
+ */
+[data-platform='darwin'] .tm-titlebar__drag {
+  padding-left: 78px;
+}
+
 .tm-brand {
   display: inline-flex;
   align-items: center;

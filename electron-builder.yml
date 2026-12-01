@@ -23,6 +23,45 @@ publish:
   provider: github
   releaseType: release
 
+mac:
+  icon: build/icon.png
+  category: public.app-category.video
+  # There is no Apple Developer account behind this build, so there is no
+  # Developer ID to sign with. "-" is ad-hoc: no identity, but a signature
+  # nevertheless, which is the minimum an Apple Silicon Mac will execute — with
+  # `identity: null` electron-builder skips signing silently and the bundle
+  # simply refuses to start there. The cost is that TCC grants are tied to the
+  # signature, so screen-recording permission has to be given again after each
+  # rebuild. Notarizing is out for the same reason as the certificate, and it
+  # would happen on its own the moment APPLE_* credentials appear in CI.
+  identity: "-"
+  notarize: false
+  # Ad-hoc signing plus hardened runtime is a trap documented in
+  # app-builder-lib's own types: the hardened runtime enforces library
+  # validation, which rejects Electron's pre-signed frameworks carrying a
+  # different Team ID — the app dies on launch. Without a real signature there
+  # is nothing for the hardened runtime to protect anyway, and the entitlements
+  # it would need (audio-input, camera) only apply to signed builds.
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  # Without the camera and microphone strings the system TERMINATES the app when
+  # getUserMedia asks for the device — it is not a prompt we are skipping, it is
+  # a crash (Apple, "Requesting Authorization for Media Capture on macOS").
+  # NSAudioCaptureUsageDescription is the quiet one: on macOS 14.2+ Electron
+  # serves system-audio loopback from the CoreAudio Tap, and without this key the
+  # audio track comes back dead with no error anywhere.
+  extendInfo:
+    NSCameraUsageDescription: "O Mirante usa a câmera para mostrar você enquanto o pessoal assiste junto."
+    NSMicrophoneUsageDescription: "O Mirante usa o microfone para a sua voz chegar na sala."
+    NSAudioCaptureUsageDescription: "O Mirante captura o som do sistema para ir junto no vídeo compartilhado."
+    NSScreenCaptureUsageDescription: "O Mirante grava a tela para transmitir o que você escolheu mostrar."
+
 win:
   icon: build/icon.ico
   target:

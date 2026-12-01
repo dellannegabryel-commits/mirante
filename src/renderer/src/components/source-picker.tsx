@@ -66,6 +66,13 @@ export function SourcePicker({ sources, onConfirm, onCancel }: SourcePickerProps
     (screens[0] ?? windows[0])?.id ?? null
   )
   const [capability, setCapability] = useState<AudioCapability | null>(null)
+  /**
+   * A share chosen in this picker carries no sound on a Mac: the system hands
+   * its audio over only when its own picker answered the request
+   * (electron/electron#52738). Below macOS 15 that leaves this picker open and
+   * mute; from 15 up the OS picker is used and this component never opens.
+   */
+  const canShareSound = window.mirante.platform !== 'darwin'
   /** Sending sound is what people expect, so it starts on. */
   // "Começar com som" in Settings. It was hardcoded to true, so the setting
   // existed, saved, and changed nothing — the picker never read it.
@@ -79,7 +86,7 @@ export function SourcePicker({ sources, onConfirm, onCancel }: SourcePickerProps
   }, [])
 
   function confirm(): void {
-    if (selected) onConfirm(selected, sendAudio)
+    if (selected) onConfirm(selected, canShareSound && sendAudio)
   }
 
   useEffect(() => {
@@ -152,19 +159,29 @@ export function SourcePicker({ sources, onConfirm, onCancel }: SourcePickerProps
           )}
         </div>
 
-        <section className="tm-audio">
-          <label className="tm-switch">
-            <input
-              type="checkbox"
-              checked={sendAudio}
-              onChange={(event) => setSendAudio(event.target.checked)}
-            />
-            <span className="tm-switch__text">
-              <b>Transmitir com som</b>
-              <span>{soundHint(selectedSource, capability?.supported === true)}</span>
-            </span>
-          </label>
-        </section>
+        {/* Where sound is impossible the switch is replaced by the reason it is
+            impossible, read from the same capability the addon reports. */}
+        {!canShareSound ? (
+          <section className="tm-audio">
+            <p className="tm-sheet__hint label">
+              {capability?.reason ?? 'Sem som na transmissão pelo seletor do app.'}
+            </p>
+          </section>
+        ) : (
+          <section className="tm-audio">
+            <label className="tm-switch">
+              <input
+                type="checkbox"
+                checked={sendAudio}
+                onChange={(event) => setSendAudio(event.target.checked)}
+              />
+              <span className="tm-switch__text">
+                <b>Transmitir com som</b>
+                <span>{soundHint(selectedSource, capability?.supported === true)}</span>
+              </span>
+            </label>
+          </section>
+        )}
 
         <footer className="tm-sheet__foot">
           <span className="tm-sheet__hint label">

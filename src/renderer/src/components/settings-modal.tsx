@@ -295,23 +295,32 @@ export function SettingsModal({
                     apart, and asking someone to choose between methods they
                     cannot hear is asking them to guess. The question people
                     actually have is whether the room should be audible. */}
-                <Row
-                  label="Falar só segurando a tecla"
-                  hint="O microfone fica fechado e abre enquanto você segura. Funciona com o jogo em foco."
-                >
-                  <Toggle
-                    checked={settings.pushToTalk}
-                    onChange={(pushToTalk) => updateSettings({ pushToTalk })}
-                  />
-                </Row>
+                {/* Push-to-talk needs a global keyboard hook, which only the
+                    Windows addon provides: `keys:watch` answers false everywhere
+                    else, and app.tsx then leaves the microphone open rather than
+                    making anyone mute by accident. So there is nothing to offer
+                    on Linux or macOS — not a switch that does nothing. */}
+                {window.mirante.platform === 'win32' && (
+                  <>
+                    <Row
+                      label="Falar só segurando a tecla"
+                      hint="O microfone fica fechado e abre enquanto você segura. Funciona com o jogo em foco."
+                    >
+                      <Toggle
+                        checked={settings.pushToTalk}
+                        onChange={(pushToTalk) => updateSettings({ pushToTalk })}
+                      />
+                    </Row>
 
-                {settings.pushToTalk && (
-                  <Row label="Tecla" hint="Clique e aperte a tecla que você quer usar.">
-                    <TeclaDeFalar
-                      codigo={settings.pushToTalkKey}
-                      onCodigo={(pushToTalkKey) => updateSettings({ pushToTalkKey })}
-                    />
-                  </Row>
+                    {settings.pushToTalk && (
+                      <Row label="Tecla" hint="Clique e aperte a tecla que você quer usar.">
+                        <TeclaDeFalar
+                          codigo={settings.pushToTalkKey}
+                          onCodigo={(pushToTalkKey) => updateSettings({ pushToTalkKey })}
+                        />
+                      </Row>
+                    )}
+                  </>
                 )}
 
                 <Row

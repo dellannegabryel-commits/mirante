@@ -120,10 +120,17 @@ function loadNative(): NativeModule | null {
     // to system-wide loopback (or silence), which is the honest behaviour.
     // ponytail: implement a PipeWire/PulseAudio per-process backend here when
     // Linux feature parity is wanted; until then capture stays system-wide.
+    //
+    // macOS has no per-process loopback API at all, and whole-system loopback
+    // only arrives through the OS's own share picker (see main/capture.ts). The
+    // wording is a user-facing sentence about what they will get, not a
+    // technical claim about WASAPI.
     loadError =
       process.platform === 'linux'
         ? 'Captura por aplicativo so existe no Windows; no Linux o audio e do sistema todo.'
-        : 'Captura por aplicativo so existe no Windows.'
+        : process.platform === 'darwin'
+          ? 'No Mac o som da transmissao so existe no macOS 15 ou mais novo, e pelo seletor do proprio macOS.'
+          : 'Captura por aplicativo so existe no Windows.'
     return null
   }
 

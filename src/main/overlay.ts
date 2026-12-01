@@ -72,6 +72,12 @@ function fitToScreen(window: BrowserWindow, parent: BrowserWindow | null): void 
  *
  * `forward: true` keeps move events coming so the renderer can still light
  * up a tile under the cursor, while clicks go to the game underneath.
+ *
+ * Windows honours the forwarding; macOS does not, so on a Mac a passive overlay
+ * simply stops lighting tiles up until it is made interactive. Whether it also
+ * stays above another app's full-screen Space is the `screen-saver` level and
+ * the `visibleOnFullScreen` call below doing their job on a system nobody here
+ * has tested — it is on the macOS checklist in the README.
  */
 function applyInteractive(window: BrowserWindow, on: boolean): void {
   window.setIgnoreMouseEvents(!on, { forward: true })

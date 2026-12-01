@@ -14,6 +14,11 @@ import './styles/overlay.css'
 const container = document.getElementById('root')
 if (!container) throw new Error('#root missing from index.html')
 
+// One attribute on the root element, so CSS can reserve what a Mac's traffic
+// lights need over the title bar without every component asking the bridge
+// which system it is on.
+document.documentElement.dataset.platform = window.mirante.platform
+
 createRoot(container).render(
   <StrictMode>
     <CrashGuard>

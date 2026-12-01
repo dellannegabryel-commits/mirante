@@ -90,32 +90,37 @@ export function TitleBar({
         )}
       </div>
 
-      <div className="tm-titlebar__controls">
-        <button
-          type="button"
-          className="tm-wbtn"
-          onClick={() => window.mirante.window.minimize()}
-          title="Minimizar"
-        >
-          <IconMinimize size={15} />
-        </button>
-        <button
-          type="button"
-          className="tm-wbtn"
-          onClick={() => window.mirante.window.toggleMaximize()}
-          title={maximized ? 'Restaurar' : 'Maximizar'}
-        >
-          {maximized ? <IconRestore size={15} /> : <IconMaximize size={15} />}
-        </button>
-        <button
-          type="button"
-          className="tm-wbtn tm-wbtn--close"
-          onClick={() => window.mirante.window.close()}
-          title="Fechar"
-        >
-          <IconClose size={15} />
-        </button>
-      </div>
+      {/* On the Mac the window's own traffic lights float over the left of this
+          bar (see `macChrome` in main/index.ts), so drawing a second set of
+          controls would be a lie about which ones work. */}
+      {window.mirante.platform !== 'darwin' && (
+        <div className="tm-titlebar__controls">
+          <button
+            type="button"
+            className="tm-wbtn"
+            onClick={() => window.mirante.window.minimize()}
+            title="Minimizar"
+          >
+            <IconMinimize size={15} />
+          </button>
+          <button
+            type="button"
+            className="tm-wbtn"
+            onClick={() => window.mirante.window.toggleMaximize()}
+            title={maximized ? 'Restaurar' : 'Maximizar'}
+          >
+            {maximized ? <IconRestore size={15} /> : <IconMaximize size={15} />}
+          </button>
+          <button
+            type="button"
+            className="tm-wbtn tm-wbtn--close"
+            onClick={() => window.mirante.window.close()}
+            title="Fechar"
+          >
+            <IconClose size={15} />
+          </button>
+        </div>
+      )}
     </header>
   )
 }

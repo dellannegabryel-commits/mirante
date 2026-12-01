@@ -4,6 +4,7 @@ import type { ChatEntry } from '../rtc/mesh-session'
 import type { ScreenProfileName } from '../rtc/sdp'
 import { useTransfers } from '../rtc/use-session'
 import { AppMixer } from './app-mixer'
+import { prettyShortcut } from './shortcut-field'
 import { ChatPanel } from './chat-panel'
 import {
   IconCamera,
@@ -91,7 +92,7 @@ export function ControlDock({
         type="button"
         className={`tm-dock__primary${sharing ? ' is-live' : ''}`}
         onClick={onToggleScreen}
-        title="Transmitir tela (Ctrl+Shift+S)"
+        title={`Transmitir tela (${prettyShortcut('CommandOrControl+Shift+S')})`}
       >
         {sharing ? (
           <span className="tm-dock__lamp" aria-hidden="true" />
@@ -152,7 +153,7 @@ export function ControlDock({
             className={`tm-dock__device${cameraOn ? ' is-on' : ''}`}
             onClick={onToggleCamera}
             aria-pressed={cameraOn}
-            title="Câmera (Ctrl+Shift+C)"
+            title={`Câmera (${prettyShortcut('CommandOrControl+Shift+C')})`}
           >
             {cameraOn ? <IconCamera size={16} /> : <IconCameraOff size={16} />}
           </button>
@@ -171,7 +172,7 @@ export function ControlDock({
           className={`tm-dock__device${micOn ? ' is-on' : ''}`}
           onClick={onToggleMic}
           aria-pressed={micOn}
-          title="Microfone (Ctrl+Shift+M)"
+          title={`Microfone (${prettyShortcut('CommandOrControl+Shift+M')})`}
         >
           {micOn ? <IconMic size={16} /> : <IconMicOff size={16} />}
         </button>

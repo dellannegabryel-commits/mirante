@@ -15,12 +15,22 @@ on:
       - develop
   # Handy for testing the pipeline without cutting a release.
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'rodar só o build do macOS, sem tocar na Release'
+        required: false
+        type: choice
+        options:
+          - tudo
+          - mac
+        default: tudo
 
 permissions:
   contents: write
 
 jobs:
   windows:
+    if: ${{ inputs.only != 'mac' }}
     runs-on: windows-latest
 
     steps:
@@ -240,3 +250,109 @@ jobs:
         run: |
           tag="v$(node -p "require('./package.json').version")"
           gh release upload "$tag" dist/*.deb dist/*.AppImage --clobber
+
+  # macOS is built and never published. There is no Developer ID certificate
+  # behind these artifacts, and an un-notarized app on macOS 15/26 needs a
+  # trip through System Settings and an admin password to open at all — that
+  # is a build for whoever has a Mac and wants to run it, not an installer to
+  # hand a friend. The job's real job is to be a gate: that the bundle builds,
+  # that the Info.plist has the four usage strings (a missing one is a silent
+  # dead microphone, or a killed app the first time the camera opens), and
+  # that the .app carries a signature Apple Silicon will execute.
+  mac:
+    # After Windows only because Windows is what creates the release; parallel
+    # to linux is fine — the v0.1.46 race was two electron-builder publishers
+    # creating the same release, and nothing here publishes.
+    #
+    # `!failure()` rather than the implicit `success()` so the job still runs
+    # when Windows was skipped by the `only: mac` dispatch, which is the whole
+    # point of that input: iterating on the macOS packaging costs a Mac-minute
+    # queue and nothing else, and must not create a release to do it.
+    needs: windows
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref == 'refs/heads/develop' && 'develop' || github.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Require a reachable signalling URL
+        if: ${{ vars.MIRANTE_SIGNAL_URL == '' }}
+        run: |
+          echo "::error::MIRANTE_SIGNAL_URL is not set; a macOS build would ship pointing at localhost."
+          exit 1
+
+      - name: Cache Electron downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-${{ runner.os }}-
+
+      - name: Install
+        run: npm ci --prefer-offline --no-audit --fund=false
+
+      - name: Generate icon
+        run: npm run icon
+
+      # One invocation, both architectures. Two runs would each write a
+      # latest-mac.yml over the other (electron-builder#5592); nothing here
+      # publishes that file, but the habit is free. x64 costs no cross-compile:
+      # Electron ships a prebuilt binary per arch, and only asar packing and
+      # the bundle itself happen here. The Rust audio addon is not built —
+      # per-process loopback has no macOS backend, so the app degrades.
+      - name: Build .app, dmg and zip
+        env:
+          MIRANTE_SIGNAL_URL: ${{ vars.MIRANTE_SIGNAL_URL }}
+        run: npm run dist:mac
+
+      - name: Inspect the bundle
+        run: |
+          set -e
+          file dist/*.dmg dist/*.zip
+
+          # arm64 lands in dist/mac-arm64, x64 in dist/mac-x64 — matched by
+          # find rather than by name so a change in electron-builder's output
+          # layout fails here loudly instead of skipping the checks.
+          for app in $(find dist -maxdepth 2 -name 'Mirante.app'); do
+            echo "== $app"
+            lipo -archs "$app/Contents/MacOS/Mirante"
+
+            # The keys are load-bearing, and a typo in one is invisible until a
+            # Mac dies on it. Counted in the bundle, not in the yaml.
+            found=$(plutil -p "$app/Contents/Info.plist" | grep -c 'UsageDescription')
+            plutil -p "$app/Contents/Info.plist" | grep 'UsageDescription'
+            if [ "$found" -lt 4 ]; then
+              echo "::error::$app tem $found chaves de uso; esperava 4 (câmera, microfone, captura de áudio, captura de tela)"
+              exit 1
+            fi
+
+            # Ad-hoc is what an Apple Silicon Mac will execute without a
+            # Developer ID. electron-builder silently skips signing when it
+            # cannot find the identity, and then nobody can open the app.
+            codesign -dv --verbose=4 "$app" 2>&1 | tee /tmp/cs.txt
+            grep -q 'Signature=adhoc' /tmp/cs.txt \
+              || echo "::warning::$app nao esta assinado ad-hoc — conferir mac.identity no electron-builder.yml"
+
+            # Expected to fail: no Developer ID and no notarization. Printed,
+            # not asserted — this is the honest state of an unsigned build.
+            spctl -a -vv "$app" 2>&1 || echo "(rejeitado pelo Gatekeeper, como esperado)"
+          done
+
+      - name: Keep the packages as artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-packages
+          path: |
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error

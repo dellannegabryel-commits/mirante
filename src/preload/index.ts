@@ -146,6 +146,26 @@ export interface MiranteApi {
     onState: (handler: (state: UpdateState) => void) => () => void
   }
   platform: NodeJS.Platform
+  /**
+   * Whether the operating system answers `getDisplayMedia()` with its own
+   * source picker, so asking `capture:list-sources` and arming a choice would
+   * be a picker stacked on top of another one. See `osOwnsThePicker`.
+   */
+  systemPicker: boolean
+}
+
+/**
+ * macOS 15 is where Electron's `useSystemPicker` starts to exist; below that it
+ * is ignored and the armed handler in `main/capture.ts` runs, so the in-app
+ * picker has to be the one asking.
+ */
+function osOwnsThePicker(): boolean {
+  if (process.platform === 'linux') return true
+  if (process.platform !== 'darwin') return false
+  // Electron's process.getSystemVersion() reads like "15.2" — the real OS
+  // version, not the kernel number os.release() gives. Anything that will not
+  // parse leaves us on the in-app path, which is the one that already works.
+  return Number.parseInt(process.getSystemVersion(), 10) >= 15
 }
 
 function subscribe(channel: string, handler: (...args: unknown[]) => void): () => void {
@@ -243,7 +263,8 @@ const api: MiranteApi = {
     install: () => ipcRenderer.send('update:install'),
     onState: (handler) => subscribe('update:state', (next) => handler(next as UpdateState))
   },
-  platform: process.platform
+  platform: process.platform,
+  systemPicker: osOwnsThePicker()
 }
 
 if (process.contextIsolated) {

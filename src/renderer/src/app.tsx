@@ -175,20 +175,31 @@ export function App(): JSX.Element {
   }, [])
 
   /**
-   * On Linux the source list belongs to xdg-desktop-portal, whose picker
-   * Chromium opens for us inside getDisplayMedia(). Asking desktopCapturer for
-   * a source first would stack a second picker on top of it and hand the
-   * handler an id from a session that is already gone — see capture.ts.
+   * Some systems own the source list themselves: xdg-desktop-portal on Linux,
+   * ScreenCaptureKit on macOS 15+. Chromium opens that picker for us inside
+   * getDisplayMedia(). Asking desktopCapturer for a source first would stack a
+   * second picker on top of it — and on the Mac it would also be the silent
+   * path, because system-audio loopback is only delivered when the OS picker
+   * answered the request.
    */
   const startSystemShare = useCallback(async () => {
     setShareError(null)
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
-        // PipeWire sources do not advertise the frame-rate ceiling our own
-        // picker asks for. Encoding is capped downstream by applyProfile.
+        // Portal sources do not advertise the frame-rate ceiling our own picker
+        // asks for. Encoding is capped downstream by applyProfile.
         video: true,
-        audio: false
+        // The Mac is the one platform that hands over the whole machine's
+        // sound, so it is the one that has to ask for it. `restrictOwnAudio`
+        // keeps what Mirante is playing out of the share — otherwise the room
+        // hears its own voices come back, which is the entire reason the
+        // per-process addon exists on Windows. Ignored on Linux, where the
+        // portal never offered audio in the first place.
+        audio:
+          window.mirante.platform === 'darwin'
+            ? ({ restrictOwnAudio: true } as MediaTrackConstraints)
+            : false
       })
     } catch (error) {
       const fault = error as DOMException
@@ -198,11 +209,22 @@ export function App(): JSX.Element {
       setShareError(`Não consegui abrir a transmissão — ${fault.name}: ${fault.message}`)
       return
     }
+
+    // Worth one line in the log file: a Mac can be told it has sound and still
+    // hand back a track that was born ended (electron/electron#52738). "no
+    // audio track" and "audio track ended" are different failures, and this is
+    // the only place they can still be told apart.
+    const tracks = stream.getTracks()
+    const audio = stream.getAudioTracks()
+    console.log(
+      `[share] sistema: ${tracks.length} faixas (${tracks.map((t) => t.kind).join(',')}), ` +
+        `audio=${audio.length ? audio.map((t) => `${t.label || '?'}:${t.readyState}`).join(',') : 'nenhuma'}`
+    )
     await session.setScreen(stream, stream.getVideoTracks()[0]?.label ?? null)
   }, [])
 
   const openPicker = useCallback(async () => {
-    if (window.mirante.platform === 'linux') {
+    if (window.mirante.systemPicker) {
       await startSystemShare()
       return
     }

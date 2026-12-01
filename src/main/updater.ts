@@ -52,8 +52,15 @@ export interface UpdateState {
   fallbackUrl: string | null
 }
 
-/** Releases page, for the manual path. */
-const RELEASES_URL = 'https://github.com/marvitphy/mirante/releases/latest'
+/**
+ * Releases page, for the manual path.
+ *
+ * Kept by hand rather than derived, which is exactly how it went stale: the
+ * repository moved and only `package.json` followed. On macOS this link is not
+ * a fallback, it is the only way to a new version — the updater never starts
+ * there (no developer signature). Keep it pointing at the real repo.
+ */
+const RELEASES_URL = 'https://github.com/dellannegabryel-commits/mirante/releases/latest'
 
 let state: UpdateState = {
   current: app.getVersion(),

@@ -36,12 +36,17 @@ import { audioAddonReady, pidForWindow } from './process-audio'
  * the armed value. Cancelling never reaches Chromium at all, because the
  * request is never made.
  *
- * Linux/PipeWire is the exception. There, `getSources()` delegates the source
- * list to xdg-desktop-portal and shows its picker; a fresh session can return
- * a different source id, so an id armed before the picker ran goes stale and
- * `getDisplayMedia()` fails. The Linux handler therefore calls `getSources()`
- * itself, inside the display-media request, and serves the live result.
- * Cancelling that portal picker rejects cleanly via `callback(null)`.
+ * Linux/PipeWire is the first exception. There, `getSources()` delegates the
+ * source list to xdg-desktop-portal and shows its picker; a fresh session can
+ * return a different source id, so an id armed before the picker ran goes stale
+ * and `getDisplayMedia()` fails. The Linux handler therefore calls
+ * `getSources()` itself, inside the display-media request, and serves the live
+ * result. Cancelling that portal picker rejects cleanly via `callback(null)`.
+ *
+ * macOS 15+ is the second exception, and it is not one we write: asking for the
+ * system picker makes Electron answer `getDisplayMedia()` on its own, so the
+ * handler below is never invoked there. That is also the only way macOS
+ * produces shared sound.
  */
 
 /** A capture source, flattened for IPC (native objects do not cross the bridge). */
@@ -270,20 +275,25 @@ export function registerCapture(): void {
       // into a track in the renderer — see process-audio.ts.
       callback({
         video: source,
-        // System-wide loopback works on Windows (WASAPI loopback) and on
-        // Linux (PulseAudio/PipeWire monitor source). It is the audio path on
-        // platforms without the per-process addon, so do not gate it on win32
-        // only — otherwise Linux shares go out silent.
-        audio:
-          plan.kind === 'system' &&
-          (process.platform === 'win32' || process.platform === 'linux')
-            ? 'loopback'
-            : undefined
+        // Whole-endpoint loopback inside the display-media stream exists on
+        // Windows (WASAPI). On Linux this handler is never reached — the portal
+        // branch above returns first and answers with video only.
+        //
+        // Do NOT add darwin here: with an app-supplied source the macOS
+        // loopback track is created already `ended`, silently, and no TCC
+        // prompt is ever raised (electron/electron#52738). macOS audio arrives
+        // through the system picker, which answers getDisplayMedia itself and
+        // never calls this handler.
+        audio: plan.kind === 'system' && process.platform === 'win32' ? 'loopback' : undefined
       })
     },
-    // Linux has no native system picker in Electron (the option is macOS-only),
-    // so the renderer's own picker arms the source before getDisplayMedia.
-    { useSystemPicker: false }
+    // macOS 15+ shows the native ScreenCaptureKit picker and answers the request
+    // without calling the handler above; on older macOS the option is ignored
+    // and the armed flow runs, exactly like Windows. So `true` here is a
+    // preference, not a hard requirement, and it is the only path on which
+    // macOS can produce shared sound at all. Linux has no system picker in
+    // Electron and uses the portal branch instead.
+    { useSystemPicker: process.platform === 'darwin' }
   )
 }
 

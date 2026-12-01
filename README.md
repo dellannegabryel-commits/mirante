@@ -20,8 +20,10 @@ Abra duas instâncias, entre na mesma sala com nomes diferentes, e transmita.
 ### Build
 
 ```bash
-npm run build      # typecheck + bundle
-npm run dist       # instalador Windows (NSIS)
+npm run build       # typecheck + bundle
+npm run dist        # instalador Windows (NSIS)
+npm run dist:linux  # .deb + AppImage
+npm run dist:mac    # .dmg + .zip, arm64 e x64 (sem assinatura, ver "Publicar")
 ```
 
 ---
@@ -206,6 +208,10 @@ Globais (funcionam com o jogo em foco):
 | `Ctrl+Shift+C` | câmera |
 | `Ctrl+Shift+M` | microfone |
 
+No Mac os mesmos três são `⌘⇧S`, `⌘⇧C`, `⌘⇧M`: os aceleradores são gravados como
+`CommandOrControl` e o rótulo segue o sistema (`prettyShortcut` em
+`src/renderer/src/components/shortcut-field.tsx`).
+
 Na janela:
 
 | tecla | ação |
@@ -290,6 +296,53 @@ informações" → "Executar assim mesmo". Resolver isso exige um certificado de
 assinatura de código pago (algumas centenas de dólares por ano). As atualizações
 seguintes são silenciosas; o aviso é só na primeira instalação manual.
 
-**Só Windows por enquanto.** O workflow roda em `windows-latest` e gera NSIS. O
-macOS precisaria de notarização da Apple, e a captura por aplicativo é
-Windows-only de qualquer forma.
+**O Mac é build, não distribuição.** `npm run dist:mac` e o job `mac` do workflow produzem
+`.dmg`/`.zip` para arm64 e x64, mas sem certificado da Apple (`$99/ano`, e não é o caso daqui) o
+bundle é assinado só *ad hoc*. Nos macOS 15 e 26 isso significa: o controle-direito → Abrir que
+existia antes **não existe mais**, e sobra System Settings → Privacidade e Segurança → **Abrir
+assim mesmo** depois de uma tentativa bloqueada, com senha de admin — botão que só aparece cerca de
+uma hora depois do bloqueio. Para quem tem terminal, o mesmo efeito é tirar o atributo de
+quarentena do arquivo baixado:
+
+```bash
+xattr -d com.apple.quarantine ~/Downloads/Mirante-0.1.49-arm64.dmg
+```
+
+Por isso o Mac fica como build: quem quiser rodar, roda de um clone (`npm install && npm run dev`) ou
+tira a quarentena do artefato do CI. **Arm64 para Apple Silicon, x64 para Mac Intel.**
+
+**Sem atualização automática no Mac.** O auto-updater do Electron no macOS é o Squirrel.Mac, que se
+recusa a trocar um app sem assinatura válida — o download aconteceria e a instalação falharia no fim.
+`src/main/index.ts` nem liga o updater em darwin; no Mac a atualização é baixar o `.dmg` de novo pela
+página de Releases (o link do dock leva a ela).
+
+**O som compartilhado no Mac só vem do seletor do próprio macOS.** Não há API de loopback por
+processo; o que existe é o CoreAudio Tap, e o Chromium só entrega isso quando o pedido de
+`getDisplayMedia` é respondido pelo *picker nativo*, que é macOS 15+ (`useSystemPicker` no
+`src/main/capture.ts`). No caminho de dentro do app a faixa de áudio chega **muda, sem erro e sem
+prompt** — é o bug aberto [electron#52738](https://github.com/electron/electron/issues/52738), e por
+isso a linha do gate de áudio não leva `darwin`. `restrictOwnAudio: true` no pedido tira o som que o
+próprio Mirante está tocando, que é o eco que o addon do Windows existe para evitar.
+
+**O que degrada no Mac** (mesmo caminho do Linux, com aviso na tela): áudio por aplicativo, a tecla
+de falar apertando e segurando (precisa de gancho global de teclado — some da aba de Áudio), e o
+"tal pessoa está jogando X" do lobby. O fundo da câmera, o mesh, a malha de codecs e a transferência
+de arquivos não têm nada de Windows neles.
+
+**Testado onde?** Nenhum Mac foi usado para escrever isto. O CI prova que o bundle compila, que os
+dois archs saem, que a assinatura ad-hoc existe e que o `Info.plist` traz as quatro chaves de uso
+(sem `NSMicrophoneUsageDescription`/`NSCameraUsageDescription` o sistema **termina** o app quando a
+câmera abre; sem `NSAudioCaptureUsageDescription` a faixa de áudio morre muda). Permissão, captura,
+loopback e Gatekeeper só uma pessoa com um Mac prova. As linhas de log que respondem isso estão em
+`logPlatform()` (`src/main/index.ts`) e no `console.log` de faixas de `startSystemShare`
+(`src/renderer/src/app.tsx`) — uma captura do arquivo de log (Configurações → caminho do log) resolve
+a maioria das dúvidas. Lista do que conferir, nessa ordem:
+
+1. o `.app` abre?
+2. apareceram os prompts de Gravação de Tela e de Gravação de Sistema de Áudio?
+3. a lista de janelas vem com nomes?
+4. o vídeo chega do outro lado?
+5. o áudio chega e o log diz `readyState: live` (e não `nenhuma`/`ended`)?
+6. `⌘⇧S` global funciona com outra janela em foco?
+7. copiar e colar no chat funciona (o menu do app existe)?
+8. o overlay continua visível sobre uma tela cheia?

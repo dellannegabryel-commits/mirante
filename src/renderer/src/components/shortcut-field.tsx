@@ -36,10 +36,31 @@ function toAccelerator(event: KeyboardEvent): string | null {
   return parts.join('+')
 }
 
-/** How an accelerator reads to a person. */
+/** The Mac's modifier glyphs, keyed by Electron's own spelling. */
+const MAC_GLYPHS: Record<string, string> = {
+  CommandOrControl: '⌘',
+  Alt: '⌥',
+  Shift: '⇧',
+  Control: '⌃'
+}
+
+/**
+ * How an accelerator reads to a person — on the keyboard they are holding.
+ *
+ * `CommandOrControl` is Ctrl on Windows and Linux and Cmd on the Mac, and the
+ * rest of the modifiers have glyphs there that nobody spells out. What is
+ * stored stays Electron's spelling; only the label follows the platform, which
+ * is why `globalShortcut` needed no change at all.
+ */
 export function prettyShortcut(accelerator: string): string {
   if (!accelerator) return 'nenhum'
-  return accelerator.replace('CommandOrControl', 'Ctrl').split('+').join(' + ')
+  const mac = window.mirante.platform === 'darwin'
+  return accelerator
+    .split('+')
+    .map((part) =>
+      mac ? (MAC_GLYPHS[part] ?? part) : part === 'CommandOrControl' ? 'Ctrl' : part
+    )
+    .join(' + ')
 }
 
 export function ShortcutField({

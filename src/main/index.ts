@@ -1,5 +1,14 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, globalShortcut, ipcMain, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  globalShortcut,
+  ipcMain,
+  shell,
+  systemPreferences,
+  type BrowserWindowConstructorOptions
+} from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 
 import {
@@ -36,6 +45,38 @@ const MIN_HEIGHT = 700
 
 let mainWindow: BrowserWindow | null = null
 
+/**
+ * The Mac cannot be given `frame: false` and nothing else: that removes the
+ * window's three buttons along with its chrome, and a bar the renderer draws
+ * has no close button on a system where people expect one to exist.
+ * `titleBarStyle: 'hidden'` keeps the traffic lights floating over our own bar
+ * instead of replacing it, and `styles/app.css` gives the left edge of that bar
+ * room for them.
+ */
+const macChrome: BrowserWindowConstructorOptions =
+  process.platform === 'darwin'
+    ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 12, y: 11 }, frame: true }
+    : {}
+
+/**
+ * macOS has no application menu until one is asked for, and without it there is
+ * no Cmd+C, Cmd+V, Cmd+A or Cmd+Q anywhere in the app — those accelerators come
+ * from the standard roles, not from the window. Nothing custom: the roles give
+ * the Edit, Window and View menus people expect and leave the interface alone.
+ */
+function setMacMenu(): void {
+  if (process.platform !== 'darwin') return
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      { role: 'fileMenu' },
+      { role: 'editMenu' },
+      { role: 'viewMenu' },
+      { role: 'windowMenu' }
+    ])
+  )
+}
+
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1440,
@@ -45,8 +86,10 @@ function createWindow(): BrowserWindow {
     show: false,
     autoHideMenuBar: true,
     icon: join(__dirname, '../../build/icon.png'),
-    // Frameless: the title bar is part of the design, not OS chrome.
+    // Frameless: the title bar is part of the design, not OS chrome. On macOS
+    // that means hidden chrome with the traffic lights left in place.
     frame: false,
+    ...macChrome,
     // Matches --surface-base so there is no white flash before first paint.
     backgroundColor: '#0a0810',
     webPreferences: {
@@ -111,7 +154,7 @@ function registerHotkeys(): void {
     const ok = globalShortcut.register(accelerator, () => {
       mainWindow?.webContents.send(channel)
     })
-    if (!ok) console.warn(`[hotkey] could not register ${accelerator} (taken by another app)`)
+    if (!ok) log('hotkey', `nao registrou ${accelerator} — outro app ja tem essa combinacao`)
   }
 
   bind('CommandOrControl+Shift+M', 'hotkey:toggle-mic')
@@ -255,12 +298,41 @@ function registerPushToTalk(window: BrowserWindow): void {
   })
 }
 
+/**
+ * One line answering, before anyone has to ask, the questions a Mac build raises
+ * and no other machine can answer: which macOS, which slice, and what the system
+ * reports about each permission.
+ *
+ * The `screen` value is the one not to trust: it is `CGPreflightScreenCaptureAccess`,
+ * which reports "never asked" and "denied" identically and caches the answer for
+ * the life of the process, so a grant made while Mirante is open only shows up
+ * after a relaunch. There is no Electron API at all for the "System Audio
+ * Recording" grant that loopback needs (electron/electron#53647 targets 45-x-y),
+ * which is why the share itself logs the audio track's `readyState`.
+ */
+function logPlatform(): void {
+  const base = `${process.platform} ${process.arch} electron ${process.versions.electron}`
+  if (process.platform !== 'darwin') {
+    log('boot', base)
+    return
+  }
+  log(
+    'boot',
+    `${base} macos=${process.getSystemVersion()}`,
+    `tcc screen=${systemPreferences.getMediaAccessStatus('screen')}`,
+    `mic=${systemPreferences.getMediaAccessStatus('microphone')}`,
+    `camera=${systemPreferences.getMediaAccessStatus('camera')}`
+  )
+}
+
 void app.whenReady().then(() => {
   electronApp.setAppUserModelId('com.tvmirante.app')
+  setMacMenu()
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
 
   mainWindow = createWindow()
   startLogging(mainWindow)
+  logPlatform()
 
   // AFTER the GPU process has actually reported, which takes around half a
   // second. Asked inside `whenReady` this returns the pre-initialisation
@@ -302,7 +374,15 @@ void app.whenReady().then(() => {
   // any build. Only a packaged build actually drives the updater — there is
   // no release feed to read from a dev tree.
   registerUpdaterIpc()
-  if (app.isPackaged) startUpdater(mainWindow)
+  // No auto-update on macOS: the bundle carries only an ad-hoc signature,
+  // because there is no Developer ID certificate behind it, and Squirrel.Mac
+  // refuses to swap an app it cannot verify — the download would finish and the
+  // install would fail at the end, which is worse than never offering it. The
+  // IPC stays registered so the dock reads "idle" instead of calling a channel
+  // nobody answers, and the releases page (update:open-releases) is the way up.
+  if (app.isPackaged && process.platform !== 'darwin') startUpdater(mainWindow)
+  else if (app.isPackaged)
+    log('update', 'desligado no macOS: build sem assinatura de desenvolvedor')
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow()
