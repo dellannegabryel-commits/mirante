@@ -19,8 +19,62 @@ on:
 permissions:
   contents: write
 
+# One release run at a time per ref. Two develop pushes landing seconds
+# apart each ran a publisher for the same tag, and both created it: v0.1.48
+# ended up with two release objects, and while both exist the API refuses to
+# edit either one ("Release.tag_name already exists" on PATCH). Queuing the
+# second run costs nothing — it uploads after the first, overwriting what is
+# there with --clobber.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  # Sole creator of the tag and the release, as a DRAFT: installed copies poll
+  # `latest.yml`, and a published release without it makes every client fail an
+  # update check until the upload lands. The `publish` job flips the switch
+  # once both builds are attached. Nothing else publishes: the builds run with
+  # `--publish never` and hand their files to `gh release upload`, so no
+  # publisher is ever in a position to create a release and race another one
+  # (v0.1.46).
+  prepare:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1 || {
+            git tag "$tag"
+            git push origin "$tag"
+          }
+
+          # --draft: stays invisible to update polls until the `publish` job.
+          gh release view "$tag" >/dev/null 2>&1 \
+            || gh release create "$tag" --draft --title "$version" --target "$GITHUB_SHA" --notes ""
+
+          # The duplicate is the failure this job exists to prevent; if it ever
+          # shows up again, fail here instead of finding it in the releases
+          # page a week later.
+          count=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq "[.[] | select(.tag_name == \"$tag\")] | length")
+          if [ "$count" != 1 ]; then
+            echo "::error::$count releases apontam para $tag — apareceu um criador novo, ou os runs voltaram a correr juntos"
+            exit 1
+          fi
+          echo "release $tag ok: $(gh release view "$tag" --json url -q .url)"
+
   windows:
+    needs: prepare
     runs-on: windows-latest
 
     steps:
@@ -36,19 +90,6 @@ jobs:
         run: |
           echo "::error::MIRANTE_SIGNAL_URL is not set. A release built without it points at ws://localhost:8787, which exists on nobody else's machine — the installer would be dead on arrival. Set it under Settings -> Secrets and variables -> Actions -> Variables."
           exit 1
-
-      # A develop build must have the tag electron-builder will publish to:
-      # it derives the release from package.json (0.1.48 -> v0.1.48).
-      - name: Create release tag from package version
-        if: ${{ github.ref == 'refs/heads/develop' }}
-        shell: pwsh
-        run: |
-          $version = (Get-Content package.json | ConvertFrom-Json).version
-          $tag = "v$version"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag $tag
-          git push origin $tag
 
       # Electron and electron-builder each download a large toolchain on first
       # use, and on a fresh Windows runner that is most of `npm ci`. They are
@@ -112,16 +153,33 @@ jobs:
           if (-not (Test-Path *.node)) { throw "no .node produced" }
           Get-ChildItem -Path *.node, index.js | Format-Table Name, Length
 
-      - name: Build and publish
+      - name: Build the installer
         env:
-          # Provided by Actions; electron-builder uses it to create the release
-          # and upload the installer plus the latest.yml that clients poll.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # The signalling server every installed copy will talk to. Set this
           # as a repository variable, or the build ships pointing at localhost
           # and nobody can connect to anybody.
           MIRANTE_SIGNAL_URL: ${{ vars.MIRANTE_SIGNAL_URL }}
-        run: npm run release
+        run: |
+          npm run build
+          # --publish never: on a tag build electron-builder would create the
+          # release itself, which is the publisher that raced. latest.yml is
+          # written into dist either way, and the next step uploads it.
+          npx electron-builder --win --publish never
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $paths = @(
+            "dist/Mirante-$version-x64.exe",
+            "dist/latest.yml",
+            "dist/Mirante-$version-x64.exe.blockmap"
+          ) | Where-Object { Test-Path $_ }
+          # Arrays go to native commands as-is (no @ sigil: splatting a single
+          # string hands gh its own characters).
+          gh release upload "v$version" $paths --clobber
 
       # electron-builder reported success on v0.1.40 having uploaded only
       # the blockmap: no installer, and no latest.yml, so every installed
@@ -182,16 +240,15 @@ jobs:
           Write-Host "release $tag completa o bastante para atualizar"
 
   linux:
-    # Only after Windows has finished publishing: electron-builder can race
-    # two publishers into creating the same release (v0.1.46), and this job
-    # uploads with gh instead of letting a second publisher create one.
-    needs: windows
+    # Parallel to Windows now: `prepare` already created the release, so there
+    # is no creator left to wait for.
+    needs: prepare
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
         with:
-          # The Windows job bumps and tags develop; build that exact commit.
+          # prepare tagged develop; build that exact commit.
           ref: ${{ github.ref == 'refs/heads/develop' && 'develop' || github.ref }}
 
       - uses: actions/setup-node@v4
@@ -240,3 +297,24 @@ jobs:
         run: |
           tag="v$(node -p "require('./package.json').version")"
           gh release upload "$tag" dist/*.deb dist/*.AppImage --clobber
+
+  # The atomic step. Both installers are on the release by the time this runs,
+  # so an installed copy never polls a release whose latest.yml has not landed.
+  # If a build failed and left a draft behind, fix it and re-run: uploads
+  # clobber what is there and this publishes.
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          tag="v$(node -p "require('./package.json').version")"
+          gh release edit "$tag" --draft=false
+          gh release view "$tag" --json tagName,draft,assets \
+            -q '"\(.tagName) draft=\(.draft): \([.assets[].name] | join(" "))"'
